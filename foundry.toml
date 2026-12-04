@@ -19,6 +19,8 @@ out = "out-optimized"
 optimizer = true
 optimizer_runs = 1000
 via_ir = true
+# Read access to the optimized artifacts for the OpenZeppelin upgrade validation (`script/safe/upgrades`)
+fs_permissions = [{ access = "read", path = "./out-optimized" }]
 
 [fmt]
 bracket_spacing = true
