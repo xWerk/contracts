@@ -32,7 +32,7 @@ deploy-invoice-collection:
 #	- {RPC_URL} with the network RPC used for deployment
 #	- {ETHERSCAN_API_KEY} with the Etherscan API key on the target chain
 deploy-deterministic-module-keeper:
-					forge script script/DeployDeterministicModuleKeeper.s.sol:DeployDeterministicModuleKeeper \
+					forge script script/deploy/DeployDeterministicModuleKeeper.s.sol:DeployDeterministicModuleKeeper \
 					--sig "run(string)" $(CREATE3SALT) \
 					--rpc-url $(RPC_URL) \
 					--account werk-deployer --etherscan-api-key $(ETHERSCAN_API_KEY) \
@@ -44,7 +44,7 @@ deploy-deterministic-module-keeper:
 #	- {RPC_URL} with the network RPC used for deployment
 #	- {ETHERSCAN_API_KEY} with the Etherscan API key on the target chain
 deploy-deterministic-station-registry:
-					FOUNDRY_PROFILE=optimized forge script script/DeployDeterministicStationRegistry.s.sol:DeployDeterministicStationRegistry \
+					FOUNDRY_PROFILE=optimized forge script script/deploy/DeployDeterministicStationRegistry.s.sol:DeployDeterministicStationRegistry \
 					--sig "run(string,address)" $(CREATE3SALT) $(MODULE_KEEPER) \
 					--rpc-url $(RPC_URL) \
 					--account werk-deployer --etherscan-api-key $(ETHERSCAN_API_KEY) \
@@ -56,7 +56,7 @@ deploy-deterministic-station-registry:
 #	- {RPC_URL} with the network RPC used for deployment
 #	- {ETHERSCAN_API_KEY} with the Etherscan API key on the target chain
 deploy-payment-module: 
-					FOUNDRY_PROFILE=optimized  forge script script/DeployPaymentModule.s.sol:DeployPaymentModule \
+					FOUNDRY_PROFILE=optimized  forge script script/deploy/DeployDeterministicPaymentModule.s.sol:DeployDeterministicPaymentModule \
 					--sig "run(string)" $(CREATE3SALT) \
 					--rpc-url $(RPC_URL) \
 					--account werk-deployer --verify --etherscan-api-key $(ETHERSCAN_API_KEY) \
@@ -64,7 +64,7 @@ deploy-payment-module:
 
 # Deploys the {CompensationModule} contract deterministically 
 deploy-compensation-module:
-					FOUNDRY_PROFILE=optimized  forge script script/DeployCompensationModule.s.sol:DeployCompensationModule \
+					FOUNDRY_PROFILE=optimized  forge script script/deploy/DeployDeterministicCompensationModule.s.sol:DeployDeterministicCompensationModule \
 					--sig "run(string)" $(CREATE3SALT) \
 					--rpc-url $(RPC_URL) --account werk-deployer --etherscan-api-key $(ETHERSCAN_API_KEY) \
 					--broadcast --verify --ffi
@@ -75,7 +75,7 @@ deploy-compensation-module:
 #	- {RPC_URL} with the network RPC used for deployment
 #	- {ETHERSCAN_API_KEY} with the Etherscan API key on the target chain
 deploy-core: 
-					forge script script/DeployDeterministicCore.s.sol:DeployDeterministicCore \
+					forge script script/deploy/DeployDeterministicCore.s.sol:DeployDeterministicCore \
 					--sig "run(string)" $(CREATE3SALT) \
 					--rpc-url $(RPC_URL) --account werk-deployer \
 					--broadcast --verify --etherscan-api-key $(ETHERSCAN_API_KEY) --ffi
