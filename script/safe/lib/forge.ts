@@ -1,17 +1,18 @@
 // Runs the Solidity scripts behind `safe:propose` and reads the call `(to, data)` they return.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { Address, getAddress, Hex, isHex } from "viem";
 
-// `actions/` scripts only compute the call; `upgrades/` scripts also broadcast the implementation deployment.
-const SCRIPT_DIRS = { action: "script/safe/actions", upgrade: "script/safe/upgrades" } as const;
+// Actions are `<contract>/<action>.s.sol` files; other `.sol` files there are shared helpers.
+const ACTIONS_DIR = "script/safe/actions";
 
 export type ProposalScript = {
-  // Name used on the command line: the contract name without the `Safe` prefix.
+  // Name used on the command line: the path under ACTIONS_DIR without `.s.sol`, e.g. `module-keeper/add-to-allowlist`.
   name: string;
-  kind: keyof typeof SCRIPT_DIRS;
+  // `upgrade` scripts (inheriting `SafeUpgradeScript`) also broadcast the implementation deployment.
+  kind: "action" | "upgrade";
   path: string;
   contract: string;
 };
@@ -19,25 +20,33 @@ export type ProposalScript = {
 export type ReturnedCall = { to: Address; data: Hex };
 
 export function listProposalScripts(): ProposalScript[] {
-  return (Object.keys(SCRIPT_DIRS) as ProposalScript["kind"][]).flatMap((kind) => {
-    const dir = SCRIPT_DIRS[kind];
-    if (!existsSync(dir)) return [];
-    return readdirSync(dir)
-      .filter((file) => file.startsWith("Safe") && file.endsWith(".s.sol"))
-      .map((file) => {
-        const contract = file.slice(0, -".s.sol".length);
-        return { name: contract.slice("Safe".length), kind, path: `${dir}/${file}`, contract };
-      });
-  });
+  const scripts = readdirSync(ACTIONS_DIR, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".s.sol"))
+    .sort()
+    .map((file): ProposalScript => {
+      const path = join(ACTIONS_DIR, file);
+      const match = readFileSync(path, "utf8").match(/^contract (\w+) is (\w+)/m);
+      if (!match) throw new Error(`${path}: no \`contract <Name> is <SafeScript base>\` found`);
+      const [, contract, base] = match;
+      return { name: file.slice(0, -".s.sol".length), kind: base === "SafeUpgradeScript" ? "upgrade" : "action", path, contract };
+    });
+  const contracts = new Set(scripts.map((s) => s.contract));
+  if (contracts.size !== scripts.length) throw new Error(`Duplicate contract names in ${ACTIONS_DIR}`);
+  return scripts;
+}
+
+// Forge names broadcast folders after the script file only (`upgrade.s.sol`), so each contract folder gets its
+// own broadcast root: `payment-module/upgrade` and `station-registry/upgrade` must not share `run-latest.json`.
+function broadcastRoot(script: ProposalScript): string {
+  return join("broadcast", "safe", dirname(script.name));
 }
 
 // Upgrades deploy with the same profile as the deterministic deployments (optimizer + via-IR). The
 // OpenZeppelin validator reads build info from FOUNDRY_OUT (default `out/`), so point it at the optimized
 // output: the build that is actually deployed.
 function forgeEnv(script: ProposalScript): NodeJS.ProcessEnv {
-  return script.kind === "upgrade"
-    ? { ...process.env, FOUNDRY_PROFILE: "optimized", FOUNDRY_OUT: "out-optimized" }
-    : process.env;
+  const env = { ...process.env, FOUNDRY_BROADCAST: broadcastRoot(script) };
+  return script.kind === "upgrade" ? { ...env, FOUNDRY_PROFILE: "optimized", FOUNDRY_OUT: "out-optimized" } : env;
 }
 
 function forge(args: string[], env: NodeJS.ProcessEnv, captureStdout = false): string {
@@ -112,9 +121,10 @@ function parseReturnedCall(returns: ScriptReturns | undefined, source: string): 
   return { to: getAddress(to), data };
 }
 
-// Reads the call returned by the latest broadcast run from `broadcast/<script>/<chainId>/run-latest.json`.
+// Reads the call returned by the latest broadcast run of `script` on `chainId`.
 export function readReturnedCallFromBroadcast(script: ProposalScript, chainId: number): ReturnedCall {
-  const path = resolve("broadcast", `${script.contract}.s.sol`, String(chainId), "run-latest.json");
+  const file = script.name.split("/").pop() + ".s.sol";
+  const path = resolve(broadcastRoot(script), file, String(chainId), "run-latest.json");
   const broadcast = JSON.parse(readFileSync(path, "utf8")) as { returns?: ScriptReturns };
   return parseReturnedCall(broadcast.returns, path);
 }

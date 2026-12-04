@@ -4,17 +4,19 @@ pragma solidity ^0.8.26;
 import { Upgrades } from "@openzeppelin/foundry-upgrades/src/Upgrades.sol";
 import { Options } from "@openzeppelin/foundry-upgrades/src/Options.sol";
 import { UUPSUpgradeable } from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import { IAccessControl } from "@openzeppelin/contracts/access/IAccessControl.sol";
 import { IOwnable } from "src/interfaces/IOwnable.sol";
 import { BaseScript } from "../Base.s.sol";
 
-/// @notice Base for the scripts behind `bun run safe:propose`.
-/// @dev Each script has exactly one `run(...)` (no overloads: the proposer calls it with `--sig run`), which
-/// returns the single call `(to, data)` the Safe must execute; the proposer simulates it from the Safe, signs
-/// it and proposes it to the Safe Transaction Service.
-/// Scripts in `script/safe/actions/` must not broadcast; scripts in `script/safe/upgrades/` broadcast the new
-/// implementation deployment. The contract name must be the file name, prefixed with `Safe`.
+/// @notice Base for the action scripts behind `bun run safe:propose`.
+/// @dev An action is a file `script/safe/actions/<contract>/<action>.s.sol` holding one contract that inherits
+/// {SafeScript} (or {SafeUpgradeScript}); its command-line name is `<contract>/<action>`. The contract has exactly
+/// one `run(...)` (no overloads: the proposer calls it with `--sig run`), which checks the action against the
+/// chain and returns the single call `(to, data)` the Safe must execute; the proposer simulates it from the Safe,
+/// signs it and proposes it to the Safe Transaction Service.
+/// Only {SafeUpgradeScript} actions broadcast (the implementation deployment). Contract names must be unique.
 abstract contract SafeScript is BaseScript {
-    /// @dev The Safe owning the target contracts, provided by the proposer (`--safe` or `SAFE_ADDRESS`)
+    /// @dev The Safe executing the call, provided by the proposer (`--safe` or `SAFE_ADDRESS`)
     function safe() internal view returns (address) {
         return vm.envAddress("SAFE_ADDRESS");
     }
@@ -28,6 +30,20 @@ abstract contract SafeScript is BaseScript {
                     "SafeScript: ", vm.toString(target), " is owned by ", vm.toString(owner), ", not by the Safe"
                 )
             );
+        }
+    }
+
+    /// @dev Reverts unless the Safe holds `role` on the `target` {AccessControl} contract
+    function requireSafeRole(address target, bytes32 role, string memory roleName) internal view {
+        if (!IAccessControl(target).hasRole(role, safe())) {
+            revert(string.concat("SafeScript: the Safe does not have ", roleName, " on ", vm.toString(target)));
+        }
+    }
+
+    /// @dev Reverts unless `account` is a contract
+    function requireCode(address account, string memory name) internal view {
+        if (account.code.length == 0) {
+            revert(string.concat("SafeScript: ", name, " ", vm.toString(account), " has no code"));
         }
     }
 }

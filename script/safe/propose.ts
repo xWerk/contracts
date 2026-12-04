@@ -2,28 +2,35 @@
 // must execute (deploying a new implementation first for upgrades), then simulates that call from the
 // Safe, signs it on a Ledger owned by one of the Safe owners and proposes it to the Safe Transaction Service.
 //
-//   bun run safe:propose -- UpgradePaymentModule <proxy> --ledger
-//   bun run safe:propose -- UpdateSablierLockup <paymentModule> <newSablierLockup> --ledger
+//   bun run safe:propose -- payment-module/upgrade <proxy> --ledger
+//   bun run safe:propose -- module-keeper/add-to-allowlist <moduleKeeper> "[<module>,...]" --ledger
 //
-// Actions are the `Safe*` scripts in script/safe/actions (call only) and script/safe/upgrades (broadcasts the
-// implementation). Adding a script there adds an action.
+// Actions are the scripts in script/safe/actions/<contract>/<action>.s.sol (see SafeScript.s.sol); adding a
+// script there adds an action.
 
 import { parseArgs } from "node:util";
 import { decodeFunctionData, getAddress, isAddress, parseAbi } from "viem";
-import { fullBuildForUpgrade, listProposalScripts, readReturnedCallFromBroadcast, runForgeScript } from "./lib/forge.ts";
+import {
+  fullBuildForUpgrade,
+  listProposalScripts,
+  readReturnedCallFromBroadcast,
+  runForgeScript,
+} from "./lib/forge.ts";
 import { assertSafeOwner, createSafeContext, proposeSafeCall, Sender } from "./lib/propose.ts";
 import { describeSigner, forgeWalletFlags, getSignerAddress, Signer } from "./lib/signer.ts";
 
 function usage(error: string): never {
-  const actions = listProposalScripts()
-    .map((s) => `  ${s.name.padEnd(27)}${s.path}`)
+  const scripts = listProposalScripts();
+  const width = Math.max(...scripts.map((s) => s.name.length)) + 2;
+  const actions = scripts
+    .map((s) => `  ${s.name.padEnd(width)}${s.kind === "upgrade" ? "deploys an implementation" : ""}`.trimEnd())
     .join("\n");
   console.error(`${error}
 
 Usage:
   bun run safe:propose -- <action> [<run arg>...] (--ledger [--hd-path <path>] | --account <name>) [options] [-- <forge script args>]
 
-Actions (arguments: the script's run() parameters):
+Actions (arguments: the run() parameters of script/safe/actions/<action>.s.sol):
 ${actions}
 
 Signer (a Safe owner; also pays for implementation deployments):
