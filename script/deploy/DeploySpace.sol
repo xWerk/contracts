@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity ^0.8.26;
 
-import { BaseScript } from "./Base.s.sol";
-import { Space } from "../src/Space.sol";
-import { StationRegistry } from "./../src/StationRegistry.sol";
+import { BaseScript } from "../Base.s.sol";
+import { Space } from "../../src/Space.sol";
+import { StationRegistry } from "../../src/StationRegistry.sol";
 
 /// @notice Deploys an instance of {Space} and enables initial module(s)
 contract DeploySpace is BaseScript {

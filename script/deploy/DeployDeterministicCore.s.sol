@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity ^0.8.26;
 
-import { BaseScript } from "./Base.s.sol";
+import { BaseScript } from "../Base.s.sol";
 import { PaymentModule } from "src/modules/payment-module/PaymentModule.sol";
 import { CompensationModule } from "src/modules/compensation-module/CompensationModule.sol";
 import { StationRegistry } from "src/StationRegistry.sol";
