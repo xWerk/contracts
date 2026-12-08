@@ -29,8 +29,8 @@ contract statusOf_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test {
     }
 
     function test_StatusOf_Expired() external givenSubscribed {
-        // Charge every cycle: warp to each cycle's start and charge it
-        for (uint256 cycle = 0; cycle < Constants.SUBSCRIPTION_CYCLES; ++cycle) {
+        // Charge every remaining cycle (cycle 0 was charged at subscribe): warp to each cycle's start and charge it
+        for (uint256 cycle = 1; cycle < Constants.SUBSCRIPTION_CYCLES; ++cycle) {
             vm.warp({ newTimestamp: _cycleStart(cycle) });
             _charge(Constants.SUBSCRIPTION_AMOUNT);
         }
@@ -40,9 +40,10 @@ contract statusOf_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test {
     }
 
     function test_StatusOf_Expired_CatchUp() external givenSubscribed {
-        // Warp past the whole billing window so every cycle is due, then charge them all back-to-back
+        // Warp past the whole billing window so every cycle is due, then charge the remaining ones back-to-back
+        // (cycle 0 was charged at subscribe)
         vm.warp({ newTimestamp: _cycleStart(Constants.SUBSCRIPTION_CYCLES - 1) });
-        for (uint256 i = 0; i < Constants.SUBSCRIPTION_CYCLES; ++i) {
+        for (uint256 i = 1; i < Constants.SUBSCRIPTION_CYCLES; ++i) {
             _charge(Constants.SUBSCRIPTION_AMOUNT);
         }
 
@@ -52,11 +53,7 @@ contract statusOf_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test {
     }
 
     function test_StatusOf_PastDue() external givenSubscribed {
-        // Cycle 0 is due at `start` but has not been charged: the subscription is {PastDue}
-        assertEq(uint8(subscriptionModule.statusOf(MOCK_SUBSCRIPTION_ID)), uint8(Types.Status.PastDue));
-
-        // Charge cycle 0, then warp into cycle 1's window without charging it: {PastDue} again
-        _charge(Constants.SUBSCRIPTION_AMOUNT);
+        // Cycle 0 was charged at subscribe; warp into cycle 1's window without charging it: {PastDue}
         vm.warp({ newTimestamp: _cycleStart(1) });
         assertEq(uint8(subscriptionModule.statusOf(MOCK_SUBSCRIPTION_ID)), uint8(Types.Status.PastDue));
 
@@ -67,10 +64,8 @@ contract statusOf_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test {
     }
 
     function test_StatusOf_Active() external givenSubscribed {
-        // Charge cycle 0 at `start`: the charged count now keeps pace with the started cycles
-        _charge(Constants.SUBSCRIPTION_AMOUNT);
-
-        // While still inside cycle 0's window, the subscription is {Active}
+        // Cycle 0 was charged at subscribe, so the charged count keeps pace with the started cycles: while still
+        // inside cycle 0's window, the subscription is {Active}
         assertEq(uint8(subscriptionModule.statusOf(MOCK_SUBSCRIPTION_ID)), uint8(Types.Status.Active));
     }
 

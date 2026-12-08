@@ -6,9 +6,18 @@ subscribe.t.sol
     │   └── it should revert with the {SignatureExpired} error
     ├── when the relayer signature does not recover to the stored relayer
     │   └── it should revert with the {InvalidRelayerSignature} error
+    ├── when the first-cycle amount differs from the signed one
+    │   └── it should revert with the {InvalidRelayerSignature} error
     └── when the relayer signature is valid
         ├── when the subscription already exists
         │   └── it should revert with the {SubscriptionAlreadyExists} error
         └── when the subscription does not already exist
-            ├── it should save the subscription details
-            └── it should emit the {Subscribed} event
+            ├── given the {Space} has not approved the module for the first-cycle amount
+            │   └── it should revert and leave the subscription unregistered
+            ├── given the {Space} balance is below the first-cycle amount
+            │   └── it should revert and leave the subscription unregistered
+            └── given the {Space} can pay the first cycle
+                ├── it should save the subscription details
+                ├── it should emit the {Subscribed} event
+                ├── it should charge cycle 0 and emit the {SubscriptionCharged} event
+                └── it should transfer the first-cycle amount from the {Space} to the treasury

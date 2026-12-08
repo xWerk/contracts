@@ -198,6 +198,9 @@ contract SubscriptionModule is ISubscriptionModule, OwnableUpgradeable, UUPSUpgr
             cycles: input.cycles,
             start: start
         });
+
+        // Charge cycle 0 in the same transaction, so a subscription is never registered without its first payment
+        _charge($, input.subscriptionId, input.firstCycleAmount);
     }
 
     /// @inheritdoc ISubscriptionModule
@@ -210,36 +213,8 @@ contract SubscriptionModule is ISubscriptionModule, OwnableUpgradeable, UUPSUpgr
             revert Errors.OnlyRelayer();
         }
 
-        // Load the full subscription details
-        Types.Subscription memory subscription = $.subscriptions[subscriptionId];
-
-        // Checks: the subscription exists
-        if (subscription.space == address(0)) revert Errors.SubscriptionNull();
-
-        // Checks: the subscription is not revoked
-        if (subscription.isRevoked) revert Errors.SubscriptionRevoked();
-
-        // Cycles are charged strictly in order: the next chargeable cycle is always the charged-cycle count
-        uint256 cycle = subscription.cyclesCharged;
-
-        // Checks: the subscription did not reach its natural end (all cycles charged)
-        if (cycle >= subscription.cycles) revert Errors.SubscriptionEnded();
-
-        // Checks: the cycle is due (cannot be charged early)
-        uint256 cycleStart = uint256(subscription.start) + cycle * uint256(subscription.interval);
-        if (block.timestamp < cycleStart) revert Errors.CycleNotDue();
-
-        // Effects: bump the charged-cycle counter before the interaction
-        $.subscriptions[subscriptionId].cyclesCharged = subscription.cyclesCharged + 1;
-
-        // Interactions: pull the relayer-supplied cycle amount from the {Space} to the treasury
-        IERC20(subscription.asset).safeTransferFrom({ from: subscription.space, to: $.treasury, value: amount });
-
-        // Compute the timestamp until which the subscription is now paid (start of the next cycle)
-        uint40 paidUntil = uint40(cycleStart + subscription.interval);
-
-        // Log the successful charge
-        emit SubscriptionCharged(subscription.space, subscriptionId, cycle, amount, paidUntil);
+        // Charge the next due cycle
+        _charge($, subscriptionId, amount);
     }
 
     /// @inheritdoc ISubscriptionModule
@@ -326,6 +301,41 @@ contract SubscriptionModule is ISubscriptionModule, OwnableUpgradeable, UUPSUpgr
                                 INTERNAL FUNCTIONS
     //////////////////////////////////////////////////////////////////////////*/
 
+    /// @dev Charges the next due cycle of `subscriptionId`, pulling `amount` of the pinned asset from the {Space}
+    /// to the treasury
+    function _charge(SubscriptionModuleStorage storage $, bytes32 subscriptionId, uint128 amount) internal {
+        // Load the full subscription details
+        Types.Subscription memory subscription = $.subscriptions[subscriptionId];
+
+        // Checks: the subscription exists
+        if (subscription.space == address(0)) revert Errors.SubscriptionNull();
+
+        // Checks: the subscription is not revoked
+        if (subscription.isRevoked) revert Errors.SubscriptionRevoked();
+
+        // Cycles are charged strictly in order: the next chargeable cycle is always the charged-cycle count
+        uint256 cycle = subscription.cyclesCharged;
+
+        // Checks: the subscription did not reach its natural end (all cycles charged)
+        if (cycle >= subscription.cycles) revert Errors.SubscriptionEnded();
+
+        // Checks: the cycle is due (cannot be charged early)
+        uint256 cycleStart = uint256(subscription.start) + cycle * uint256(subscription.interval);
+        if (block.timestamp < cycleStart) revert Errors.CycleNotDue();
+
+        // Effects: bump the charged-cycle counter before the interaction
+        $.subscriptions[subscriptionId].cyclesCharged = subscription.cyclesCharged + 1;
+
+        // Interactions: pull the cycle amount from the {Space} to the treasury
+        IERC20(subscription.asset).safeTransferFrom({ from: subscription.space, to: $.treasury, value: amount });
+
+        // Compute the timestamp until which the subscription is now paid (start of the next cycle)
+        uint40 paidUntil = uint40(cycleStart + subscription.interval);
+
+        // Log the successful charge
+        emit SubscriptionCharged(subscription.space, subscriptionId, cycle, amount, paidUntil);
+    }
+
     /// @dev Verifies that the trusted relayer signed the subscription inputs for this chain
     function _verifySubscriptionSignature(
         Types.SubscribeInput calldata input,
@@ -344,6 +354,7 @@ contract SubscriptionModule is ISubscriptionModule, OwnableUpgradeable, UUPSUpgr
                 input.interval,
                 input.cycles,
                 input.validUntil,
+                input.firstCycleAmount,
                 block.chainid
             )
         );

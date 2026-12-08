@@ -47,11 +47,14 @@ contract chargeBatch_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test
         second.subscriptionId = SECOND_SUBSCRIPTION_ID;
         _subscribe(second);
 
+        // Warp into cycle 1 of both subscriptions (both started in the same block; cycle 0 was charged at subscribe)
+        vm.warp({ newTimestamp: block.timestamp + Constants.SUBSCRIPTION_INTERVAL });
+
         // Save balances before
         uint256 spaceBalanceBefore = IERC20(address(usdt)).balanceOf(address(space));
         uint256 treasuryBalanceBefore = IERC20(address(usdt)).balanceOf(werkTreasury);
 
-        // Batch-charge cycle 0 of both subscriptions, each with its own amount
+        // Batch-charge cycle 1 of both subscriptions, each with its own amount
         bytes32[] memory ids = new bytes32[](2);
         ids[0] = MOCK_SUBSCRIPTION_ID;
         ids[1] = SECOND_SUBSCRIPTION_ID;
@@ -63,11 +66,11 @@ contract chargeBatch_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test
         vm.prank({ msgSender: subscriptionRelayer });
         subscriptionModule.chargeBatch(ids, amounts);
 
-        // Assert both subscriptions had cycle 0 charged
-        assertTrue(subscriptionModule.isCharged(MOCK_SUBSCRIPTION_ID, 0));
-        assertTrue(subscriptionModule.isCharged(SECOND_SUBSCRIPTION_ID, 0));
-        assertEq(subscriptionModule.getSubscription(MOCK_SUBSCRIPTION_ID).cyclesCharged, 1);
-        assertEq(subscriptionModule.getSubscription(SECOND_SUBSCRIPTION_ID).cyclesCharged, 1);
+        // Assert both subscriptions had cycle 1 charged
+        assertTrue(subscriptionModule.isCharged(MOCK_SUBSCRIPTION_ID, 1));
+        assertTrue(subscriptionModule.isCharged(SECOND_SUBSCRIPTION_ID, 1));
+        assertEq(subscriptionModule.getSubscription(MOCK_SUBSCRIPTION_ID).cyclesCharged, 2);
+        assertEq(subscriptionModule.getSubscription(SECOND_SUBSCRIPTION_ID).cyclesCharged, 2);
 
         // Assert the summed amounts moved from the {Space} to the treasury
         uint256 totalCharged = uint256(amounts[0]) + uint256(amounts[1]);
@@ -76,6 +79,9 @@ contract chargeBatch_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test
     }
 
     function test_ChargeBatch_SkipsFailingItem() external givenSubscribed whenArrayLengthMatch {
+        // Warp into cycle 1 so the registered subscription has a due cycle (cycle 0 was charged at subscribe)
+        vm.warp({ newTimestamp: block.timestamp + Constants.SUBSCRIPTION_INTERVAL });
+
         // Treasury balance before
         uint256 treasuryBalanceBefore = IERC20(address(usdt)).balanceOf(werkTreasury);
 
@@ -92,7 +98,7 @@ contract chargeBatch_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test
         subscriptionModule.chargeBatch(ids, amounts);
 
         // Assert the registered subscription was still charged
-        assertTrue(subscriptionModule.isCharged(MOCK_SUBSCRIPTION_ID, 0));
+        assertTrue(subscriptionModule.isCharged(MOCK_SUBSCRIPTION_ID, 1));
         assertEq(
             IERC20(address(usdt)).balanceOf(werkTreasury),
             treasuryBalanceBefore + uint256(Constants.SUBSCRIPTION_AMOUNT)
@@ -108,14 +114,17 @@ contract chargeBatch_Unit_Concrete_Test is SubscriptionModule_Unit_Concrete_Test
             data: abi.encodeWithSignature("revoke(bytes32)", MOCK_SUBSCRIPTION_ID)
         });
 
+        // Warp into cycle 1 so only the revocation stops the charge (cycle 0 was charged at subscribe)
+        vm.warp({ newTimestamp: block.timestamp + Constants.SUBSCRIPTION_INTERVAL });
+
         (bytes32[] memory ids, uint128[] memory amounts) = _singleItemBatch(Constants.SUBSCRIPTION_AMOUNT);
 
         // Run the test
         vm.prank({ msgSender: subscriptionRelayer });
         subscriptionModule.chargeBatch(ids, amounts);
 
-        // Assert the skipped item's state is untouched: nothing was charged
-        assertFalse(subscriptionModule.isCharged(MOCK_SUBSCRIPTION_ID, 0));
-        assertEq(subscriptionModule.getSubscription(MOCK_SUBSCRIPTION_ID).cyclesCharged, 0);
+        // Assert the skipped item's state is untouched: only the subscribe-time cycle 0 is charged
+        assertFalse(subscriptionModule.isCharged(MOCK_SUBSCRIPTION_ID, 1));
+        assertEq(subscriptionModule.getSubscription(MOCK_SUBSCRIPTION_ID).cyclesCharged, 1);
     }
 }

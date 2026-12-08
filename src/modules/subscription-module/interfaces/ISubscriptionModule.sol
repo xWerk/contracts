@@ -105,19 +105,23 @@ interface ISubscriptionModule {
                                 NON-CONSTANT FUNCTIONS
     //////////////////////////////////////////////////////////////////////////*/
 
-    /// @notice Records a {Space}'s consent to a relayer-signed recurring subscription on-chain
+    /// @notice Records a {Space}'s consent to a relayer-signed recurring subscription on-chain and charges its
+    /// first cycle in the same transaction
     ///
     /// Requirements:
     /// - `msg.sender` must equal `input.space` (consent is proven by `Space.executeBatch`'s `onlyAdminOrEntrypoint` gate)
     /// - the signed terms must not have expired (`block.timestamp <= input.validUntil`)
     /// - the relayer signature must recover to the stored relayer over
-    ///   `keccak256(abi.encode(subscriptionId, space, asset, interval, cycles, validUntil, block.chainid))`
-    ///   wrapped with the EIP-191 prefix (input integrity)
+    ///   `keccak256(abi.encode(subscriptionId, space, asset, interval, cycles, validUntil, firstCycleAmount,
+    ///   block.chainid))` wrapped with the EIP-191 prefix (input integrity)
     /// - `input.subscriptionId` must not already be registered
+    /// - the {Space} must have approved this module for at least `input.firstCycleAmount` of `input.asset` and hold
+    ///   that balance, or the whole subscription reverts
     ///
     /// Notes:
     /// - the {Space} is expected to approve this module for the buffered exposure of `input.asset` at subscribe time
     /// - the stored `start` is set to `block.timestamp`
+    /// - emits {Subscribed} followed by {SubscriptionCharged} for cycle 0; `firstCycleAmount` is not stored
     /// - no price is stored: {charge} pulls a relayer-supplied `amount`, so a later price change does not require
     /// re-subscribing; the `asset` is pinned so every charge is bound to the token the {Space} approved
     ///

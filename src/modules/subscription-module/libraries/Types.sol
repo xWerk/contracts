@@ -22,13 +22,14 @@ library Types {
 
     /// @notice Struct encapsulating the backend-signed inputs a {Space} consents to at subscribe time
     /// @dev The backend signs over `keccak256(abi.encode(subscriptionId, space, asset, interval,
-    /// cycles, validUntil, block.chainid))`. The signed layout must be treated as frozen.
+    /// cycles, validUntil, firstCycleAmount, block.chainid))`. The signed layout must be treated as frozen.
     /// @param subscriptionId The backend-generated unique identifier; also the mapping key and the replay guard
     /// @param space The payer {Space} smart account; must be `msg.sender` at subscribe
     /// @param interval The number of seconds between two consecutive cycles (e.g. 30 days); backend-supplied & signed
     /// @param cycles The total number of cycles the subscription runs for
     /// @param validUntil The timestamp after which the signed terms can no longer be used to subscribe (quote expiry)
     /// @param asset The address of the ERC-20 asset used to pay each cycle (e.g. USDC); backend-supplied & signed
+    /// @param firstCycleAmount The amount of `asset` charged for cycle 0 at subscribe time
     struct SubscribeInput {
         // slot 0
         bytes32 subscriptionId;
@@ -39,6 +40,8 @@ library Types {
         uint40 validUntil;
         // slot 2
         address asset;
+        // slot 3
+        uint128 firstCycleAmount;
     }
 
     /// @notice Struct encapsulating the full subscription details pinned on-chain at subscribe time
